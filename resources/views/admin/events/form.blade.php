@@ -38,7 +38,18 @@
         <div class="field"><label>Status</label><select name="status">@foreach(['draft','published','closed','archived'] as $status)<option @selected(old('status',$event->status ?: 'draft')===$status)>{{ $status }}</option>@endforeach</select></div>
         <div class="field"><label>Prefix BIB default (opsional)</label><input name="bib_prefix" value="{{ old('bib_prefix',$event->bib_prefix) }}" maxlength="10" placeholder="Kosong = nomor saja"></div>
     </div>
-    <div class="field"><label>Informasi pengambilan racepack</label><textarea rows="4" name="racepack_information" placeholder="Jadwal, lokasi, dan persyaratan konfirmasi offline">{{ old('racepack_information',$event->racepack_information) }}</textarea></div>
+    <div class="field">
+        <label for="racepack-information">Informasi pengambilan race pack</label>
+        <textarea id="racepack-information" rows="4" name="racepack_information" maxlength="5000" placeholder="Jadwal, lokasi, dan persyaratan pengambilan">{{ old('racepack_information', $event->racepack_information) }}</textarea>
+        <input type="hidden" name="show_racepack_announcement" value="0">
+        <label class="inline-check">
+            <input type="checkbox" name="show_racepack_announcement" value="1" @checked(old('show_racepack_announcement', $event->show_racepack_announcement))>
+            Tampilkan pengumuman di halaman publik
+        </label>
+        @if($event->exists)
+            <div class="actions"><a class="btn btn-light btn-sm" href="{{ route('admin.events.racepack.index', $event) }}">Kirim email race pack</a></div>
+        @endif
+    </div>
     <div class="field">
         <label>Banner event</label>
         @if($event->banner_path)

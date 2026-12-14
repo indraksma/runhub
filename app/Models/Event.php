@@ -5,16 +5,31 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Event extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'slug', 'description', 'location', 'event_date', 'registration_opens_at', 'registration_closes_at', 'status', 'banner_path', 'size_chart_path', 'bib_prefix', 'racepack_information'];
+    protected $fillable = ['name', 'slug', 'description', 'location', 'event_date', 'registration_opens_at', 'registration_closes_at', 'status', 'banner_path', 'size_chart_path', 'bib_prefix', 'racepack_information', 'show_racepack_announcement'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Event $event): void {
+            if ($event->isDirty('racepack_information')) {
+                $event->racepack_announcement_revision = (string) Str::uuid();
+            }
+        });
+    }
 
     protected function casts(): array
     {
-        return ['event_date' => 'datetime', 'registration_opens_at' => 'datetime', 'registration_closes_at' => 'datetime'];
+        return [
+            'event_date' => 'datetime',
+            'registration_opens_at' => 'datetime',
+            'registration_closes_at' => 'datetime',
+            'show_racepack_announcement' => 'boolean',
+        ];
     }
 
     public function categories(): HasMany
@@ -27,6 +42,11 @@ class Event extends Model
         return $this->hasMany(EventPaymentAccount::class);
     }
 
+    public function racePackMailings(): HasMany
+    {
+        return $this->hasMany(RacePackMailing::class);
+    }
+
     public function isRegistrationOpen(): bool
     {
         return $this->status === 'published' && now()->between($this->registration_opens_at, $this->registration_closes_at);
@@ -35,6 +55,13 @@ class Event extends Model
     public function isRegistrationUpcoming(): bool
     {
         return $this->status === 'published' && now()->isBefore($this->registration_opens_at);
+    }
+
+    public function hasPublicRacePackAnnouncement(): bool
+    {
+        return $this->status === 'published'
+            && $this->show_racepack_announcement
+            && filled($this->racepack_information);
     }
 
     public function getRouteKeyName(): string

@@ -11,6 +11,7 @@
     @else
         <span class="badge">Pendaftaran ditutup</span>
     @endif
+    @include('events._race-pack-announcement')
 </div></section>
 <section class="section"><div class="wrap event-layout">
     <div class="panel"><h2>Tentang event</h2><div class="event-description">{!! $event->description ?: '<p>Informasi event akan segera diumumkan.</p>' !!}</div></div>

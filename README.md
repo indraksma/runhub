@@ -170,6 +170,12 @@ php artisan config:clear
 php artisan queue:restart
 ```
 
+## Pengumuman pengambilan race pack
+
+Simpan informasi pengambilan di **Edit Event**. Aktifkan opsi tampil di halaman publik untuk membuka modal sekali per versi pengumuman dalam sesi tab pengunjung. Dari halaman edit, buka **Kirim email race pack** untuk memilih seluruh pendaftar atau peserta tertentu, melihat pratinjau, dan memantau hasil pengiriman.
+
+Jalankan migrasi untuk mengaktifkan fitur ini. Pengiriman race pack memakai antrean `database` pada koneksi database aplikasi. Gunakan worker yang mendengarkan antrean tersebut, misalnya `php artisan queue:work database`. Setelah mengatur mailer pengiriman, verifikasi dengan satu alamat uji sebelum mengirim ke seluruh pendaftar.
+
 ## Akun demo
 
 Seeder membuat akun administrator berikut:

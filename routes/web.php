@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\RacePackMailingController;
 use App\Http\Controllers\Admin\SiteSettingController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EventController;
@@ -42,6 +43,12 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
         Route::post('/events', [AdminController::class, 'storeEvent'])->name('events.store');
         Route::get('/events/{event}/edit', [AdminController::class, 'editEvent'])->name('events.edit');
         Route::put('/events/{event}', [AdminController::class, 'updateEvent'])->name('events.update');
+        Route::prefix('/events/{event}/race-pack')->name('events.racepack.')->group(function () {
+            Route::get('/', [RacePackMailingController::class, 'index'])->name('index');
+            Route::post('/preview', [RacePackMailingController::class, 'preview'])->name('preview');
+            Route::post('/send', [RacePackMailingController::class, 'send'])->name('send');
+            Route::get('/{mailing}', [RacePackMailingController::class, 'show'])->whereNumber('mailing')->name('show');
+        });
         Route::post('/event-description-images', [AdminController::class, 'uploadDescriptionImage'])->name('events.description-images.store');
         Route::delete('/events/{event}', [AdminController::class, 'destroyEvent'])->name('events.destroy');
         Route::post('/events/{event}/clone', [AdminController::class, 'cloneEvent'])->name('events.clone');

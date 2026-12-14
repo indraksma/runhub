@@ -1,0 +1,276 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\SendRacePackAnnouncement;
+use App\Mail\RacePackAnnouncementMail;
+use App\Models\Event;
+use App\Models\RaceCategory;
+use App\Models\RacePackMailRecipient;
+use App\Models\Registration;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use RuntimeException;
+use Tests\TestCase;
+
+class RacePackAnnouncementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_admin_controls_the_escaped_announcement_on_both_public_pages(): void
+    {
+        $event = $this->event();
+        $this->get(route('home'))->assertOk()->assertDontSee('race-pack-announcement');
+        $edit = route('admin.events.edit', $event);
+        $update = route('admin.events.update', $event);
+        $eventData = $event->only(['name', 'slug', 'location', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at']);
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get($edit)->assertOk()->assertSee('Kirim email race pack');
+        $this->from($edit)->put($update, $eventData + ['show_racepack_announcement' => '1'])
+            ->assertSessionHasErrors('racepack_information');
+        $this->from($edit)->put($update, $eventData + [
+            'show_racepack_announcement' => '1',
+            'racepack_information' => "<b>Sabtu</b>\nBawa KTP.",
+        ])->assertSessionHasNoErrors()->assertRedirect($edit);
+        $event->refresh();
+        $this->assertTrue($event->show_racepack_announcement);
+        $version = $event->racepack_announcement_revision;
+
+        foreach ([route('home'), route('events.show', $event)] as $page) {
+            $this->get($page)->assertOk()
+                ->assertSee('id="race-pack-announcement"', false)
+                ->assertSee($version)
+                ->assertSee('&lt;b&gt;Sabtu&lt;/b&gt;', false)
+                ->assertDontSee('<b>Sabtu</b>', false);
+        }
+
+        $this->post(route('admin.events.clone', $event))->assertRedirect();
+        $clone = Event::where('status', 'draft')->sole();
+        $this->assertFalse($clone->show_racepack_announcement);
+        $clone->update(['show_racepack_announcement' => true]);
+        $this->get(route('events.show', $clone))->assertOk()->assertDontSee('race-pack-announcement');
+
+        $event->update(['racepack_information' => 'Minggu']);
+        $this->assertNotSame($version, $event->racepack_announcement_revision);
+    }
+
+    public function test_only_admins_can_access_mailing_and_manual_ids_must_belong_to_the_event(): void
+    {
+        $event = $this->event();
+        $other = $this->event('other', 'draft');
+        $foreign = $this->registration($other->categories()->firstOrFail());
+        $index = route('admin.events.racepack.index', $event);
+        $preview = route('admin.events.racepack.preview', $event);
+        $send = route('admin.events.racepack.send', $event);
+
+        $this->get($index)->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create(['role' => 'finance']));
+        $this->get($index)->assertForbidden();
+        $this->post($preview, ['mode' => 'all'])->assertForbidden();
+        $this->post($send)->assertForbidden();
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->from($index)->post($preview, ['mode' => 'manual', 'selection' => '[]'])
+            ->assertSessionHasErrors('registration_ids');
+        $this->from($index)->post($preview, ['mode' => 'manual', 'selection' => json_encode([$foreign->id])])
+            ->assertSessionHasErrors('mailing');
+        $this->assertDatabaseEmpty('jobs');
+    }
+
+    public function test_all_includes_every_status_and_confirmation_queues_each_registration_once(): void
+    {
+        $event = $this->event();
+        $category = $event->categories()->firstOrFail();
+        $email = 'shared@example.test';
+        foreach (['pending_payment', 'awaiting_verification', 'verified', 'rejected'] as $status) {
+            $this->registration($category, ['status' => $status, 'participant_email' => $email]);
+        }
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $token = $this->preview($event, ['mode' => 'all'], 4);
+        $this->assertDatabaseEmpty('jobs');
+
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->post(route('admin.events.racepack.send', $event), ['token' => $token])->assertRedirect();
+        }
+
+        $this->assertDatabaseCount('race_pack_mailings', 1);
+        $this->assertDatabaseCount('jobs', 4);
+        $this->assertSame([$email, $email, $email, $email], RacePackMailRecipient::pluck('email')->all());
+
+        $mailing = $event->racePackMailings()->sole();
+        $this->get(route('admin.events.racepack.show', [$event, $mailing]))
+            ->assertOk()->assertSee($email)->assertSee('Dalam antrean');
+        $other = $this->event('private', 'draft');
+        $this->get(route('admin.events.racepack.show', [$other, $mailing]))->assertNotFound();
+    }
+
+    public function test_admin_can_filter_and_send_a_manual_selection_from_different_pages(): void
+    {
+        $event = $this->event();
+        $category = $event->categories()->firstOrFail();
+        $first = $this->registration($category, ['participant_name' => 'Peserta Awal']);
+        for ($i = 0; $i < 19; $i++) {
+            $this->registration($category);
+        }
+        $last = $this->registration($category, ['participant_name' => 'Peserta Akhir', 'status' => 'verified']);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+
+        $this->get(route('admin.events.racepack.index', $event))->assertOk()
+            ->assertSee('Peserta Awal')->assertDontSee('Peserta Akhir');
+        $this->get(route('admin.events.racepack.index', [$event, 'page' => 2]))->assertOk()
+            ->assertSee('Peserta Akhir')->assertDontSee('Peserta Awal');
+        $this->get(route('admin.events.racepack.index', [$event, 'status' => 'verified', 'search' => $last->invoice_number]))
+            ->assertOk()->assertSee('Peserta Akhir')->assertDontSee('Peserta Awal');
+
+        $token = $this->preview($event, ['mode' => 'manual', 'selection' => json_encode([$first->id, (string) $last->id])], 2);
+        $this->post(route('admin.events.racepack.send', $event), ['token' => $token])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseCount('jobs', 2);
+        $this->assertSame([$first->id, $last->id], RacePackMailRecipient::orderBy('id')->pluck('registration_id')->all());
+    }
+
+    public function test_confirmation_requires_a_new_preview_if_the_content_or_recipients_change(): void
+    {
+        $event = $this->event();
+        $category = $event->categories()->firstOrFail();
+        $registration = $this->registration($category);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $send = route('admin.events.racepack.send', $event);
+
+        $token = $this->preview($event, ['mode' => 'all'], 1);
+        $event->update(['racepack_information' => 'Lokasi baru']);
+        $this->post($send, ['token' => $token])->assertSessionHasErrors('mailing');
+
+        $token = $this->preview($event, ['mode' => 'all'], 1);
+        $registration->update(['participant_email' => 'new@example.test']);
+        $this->post($send, ['token' => $token])->assertSessionHasErrors('mailing');
+
+        $token = $this->preview($event, ['mode' => 'all'], 1);
+        $this->registration($category);
+        $this->post($send, ['token' => $token])->assertSessionHasErrors('mailing');
+
+        $this->assertDatabaseEmpty('race_pack_mailings');
+        $this->assertDatabaseEmpty('jobs');
+    }
+
+    public function test_dispatch_failure_rolls_back_mailing_and_enqueued_jobs(): void
+    {
+        $event = $this->event();
+        $category = $event->categories()->firstOrFail();
+        $this->registration($category);
+        $this->registration($category);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $token = $this->preview($event, ['mode' => 'all'], 2);
+        $databaseQueue = Queue::connection('database');
+        $throwAfterWrite = new class($databaseQueue)
+        {
+            public function __construct(private $queue) {}
+
+            public function getDatabase()
+            {
+                return $this->queue->getDatabase();
+            }
+
+            public function push(SendRacePackAnnouncement $job): void
+            {
+                $this->queue->push($job);
+                throw new RuntimeException('Queue insert failed.');
+            }
+        };
+        Queue::shouldReceive('connection')->with('database')->andReturn($throwAfterWrite);
+
+        $this->post(route('admin.events.racepack.send', $event), ['token' => $token])->assertServerError();
+
+        $this->assertDatabaseEmpty('race_pack_mailings');
+        $this->assertDatabaseEmpty('race_pack_mail_recipients');
+        $this->assertDatabaseEmpty('jobs');
+    }
+
+    public function test_worker_sends_the_snapshotted_message_once_and_records_transport_failure(): void
+    {
+        $event = $this->event();
+        $category = $event->categories()->firstOrFail();
+        $first = $this->registration($category);
+        $this->registration($category);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $token = $this->preview($event, ['mode' => 'all'], 2);
+        $this->post(route('admin.events.racepack.send', $event), ['token' => $token])->assertSessionHasNoErrors();
+        $event->update(['racepack_information' => 'Informasi pengganti']);
+        $first->update(['participant_email' => 'updated@example.test']);
+
+        [$sent, $failed] = RacePackMailRecipient::orderBy('id')->get()->all();
+        $payload = json_decode(DB::table('jobs')->orderBy('id')->value('payload'), true);
+        $job = unserialize($payload['data']['command']);
+        $this->assertInstanceOf(SendRacePackAnnouncement::class, $job);
+        $job->handle();
+        $job->handle();
+
+        $messages = Mail::mailer()->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $message = $messages->first()->getOriginalMessage();
+        $this->assertSame('Pengambilan Race Pack | Test Run', $message->getSubject());
+        $this->assertSame($sent->email, $message->getTo()[0]->getAddress());
+        $this->assertStringContainsString('Bawa KTP.', $message->getHtmlBody());
+        $this->assertStringNotContainsString('Informasi pengganti', $message->getHtmlBody());
+        $this->assertSame('sent', $sent->fresh()->status);
+        $this->assertNotNull($sent->fresh()->sent_at);
+
+        Mail::shouldReceive('to')->once()->with($failed->email)->andReturnSelf();
+        Mail::shouldReceive('send')->once()->withArgs(fn ($mail) => $mail instanceof RacePackAnnouncementMail)
+            ->andThrow(new RuntimeException('Transport unavailable.'));
+        try {
+            (new SendRacePackAnnouncement($failed->id))->handle();
+            $this->fail('Expected mail transport to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Transport unavailable.', $exception->getMessage());
+        }
+        $this->assertSame('failed', $failed->fresh()->status);
+        $this->assertNull($failed->fresh()->sent_at);
+    }
+
+    private function preview(Event $event, array $input, int $count): string
+    {
+        return $this->post(route('admin.events.racepack.preview', $event), $input)
+            ->assertOk()->assertViewHas('draft', fn (array $draft) => $draft['count'] === $count)
+            ->viewData('token');
+    }
+
+    private function event(string $slug = 'test-run', string $status = 'published'): Event
+    {
+        $event = Event::create([
+            'name' => 'Test Run',
+            'slug' => $slug,
+            'location' => 'Jakarta',
+            'event_date' => now()->addMonth(),
+            'registration_opens_at' => now()->subDay(),
+            'registration_closes_at' => now()->addWeek(),
+            'status' => $status,
+            'racepack_information' => 'Bawa KTP.',
+        ]);
+        $event->categories()->create(['name' => '5K', 'quota' => 100, 'base_price' => 100000]);
+
+        return $event;
+    }
+
+    private function registration(RaceCategory $category, array $overrides = []): Registration
+    {
+        return $category->registrations()->create(array_merge([
+            'participant_name' => 'Peserta',
+            'participant_email' => fake()->unique()->safeEmail(),
+            'participant_phone' => '0811',
+            'birth_date' => '1990-01-01',
+            'gender' => 'male',
+            'blood_type' => 'O',
+            'emergency_contact_name' => 'Kontak',
+            'emergency_contact_phone' => '0822',
+            'invoice_number' => 'INV-'.str()->random(12),
+            'amount' => 100000,
+            'status' => 'pending_payment',
+        ], $overrides));
+    }
+}

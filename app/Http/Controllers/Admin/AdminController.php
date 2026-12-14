@@ -80,6 +80,7 @@ class AdminController extends Controller
     public function updateEvent(StoreEventRequest $request, Event $event)
     {
         $data = $request->validated();
+        $data['show_racepack_announcement'] ??= $event->show_racepack_announcement && filled($data['racepack_information'] ?? null);
         $data['description'] = app(EventDescriptionSanitizer::class)->sanitize($data['description'] ?? null);
         $oldSizeChartPath = $event->size_chart_path;
         $newSizeChartPath = null;
@@ -121,7 +122,7 @@ class AdminController extends Controller
         try {
             $clone = DB::transaction(function () use ($event, $clonedSizeChartPath) {
                 $event->load('categories.pricingTiers', 'paymentAccounts');
-                $clone = $event->replicate(['slug', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at', 'size_chart_path']);
+                $clone = $event->replicate(['slug', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at', 'size_chart_path', 'show_racepack_announcement', 'racepack_announcement_revision']);
                 $clone->fill([
                     'name' => $event->name.' (Salinan)',
                     'slug' => $event->slug.'-copy-'.now()->format('His'),
