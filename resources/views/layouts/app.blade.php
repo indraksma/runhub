@@ -1394,6 +1394,11 @@
             object-fit: contain
         }
 
+        .race-pack-admin-images [aria-disabled="true"] {
+            opacity: .45;
+            cursor: default
+        }
+
         .payment-proof-modal {
             width: min(1000px, calc(100% - 32px))
         }

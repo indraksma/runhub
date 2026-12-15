@@ -34,6 +34,18 @@ class RacePackImageStorage
         }
     }
 
+    public function orderedPaths(array $saved, array $uploaded, array $order): array
+    {
+        $available = array_combine($saved, $saved);
+        foreach ($uploaded as $index => $path) {
+            $available['new:'.$index] = $path;
+        }
+
+        $ordered = array_replace(array_fill_keys($order, null), $available);
+
+        return array_values(array_filter($ordered, fn (?string $path) => $path !== null));
+    }
+
     private function write(array $items, Closure $write): array
     {
         $paths = [];

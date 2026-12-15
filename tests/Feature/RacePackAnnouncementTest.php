@@ -104,6 +104,51 @@ class RacePackAnnouncementTest extends TestCase
         $this->assertSame([$location, $requirements], $event->fresh()->racepack_image_paths);
     }
 
+    public function test_admin_can_reorder_saved_and_new_images_without_losing_unlisted_images(): void
+    {
+        $disk = Storage::fake('public');
+        $event = $this->event();
+        $edit = route('admin.events.edit', $event);
+        $update = route('admin.events.update', $event);
+        $data = $event->only(['name', 'slug', 'location', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at']) + [
+            'show_racepack_announcement' => '1',
+        ];
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+
+        $this->from($edit)->put($update, $data + [
+            'racepack_images' => [
+                UploadedFile::fake()->image('jadwal.jpg'), UploadedFile::fake()->image('lokasi.png'), UploadedFile::fake()->image('peta.png'),
+            ],
+        ])->assertSessionHasNoErrors();
+        $event->refresh();
+        [$schedule, $location, $map] = $event->racepack_image_paths;
+        $version = $event->racepack_announcement_revision;
+
+        $this->from($edit)->put($update, $data + [
+            'racepack_image_order' => [$location, 'new:1', 'another-event.png', $schedule, 'new:0'],
+            'racepack_images' => [UploadedFile::fake()->image('kontak.png', 100, 100), UploadedFile::fake()->image('persyaratan.png', 200, 100)],
+            'remove_racepack_images' => [$schedule],
+        ])->assertSessionHasNoErrors();
+
+        $paths = $event->fresh()->racepack_image_paths;
+        $this->assertCount(4, $paths);
+        $this->assertSame($location, $paths[0]);
+        $this->assertSame($map, $paths[3]);
+        $disk->assertExists($paths);
+        $this->assertSame(200, getimagesize($disk->path($paths[1]))[0]);
+        $this->assertSame(100, getimagesize($disk->path($paths[2]))[0]);
+        $disk->assertMissing($schedule);
+        $this->assertNotSame($version, $event->fresh()->racepack_announcement_revision);
+
+        $this->from($edit)->put($update, $data + ['racepack_image_order' => array_reverse($paths)])
+            ->assertSessionHasNoErrors();
+        $urls = array_map($disk->url(...), array_reverse($paths));
+        $this->get($edit)->assertOk()->assertSeeInOrder($urls);
+        $this->get(route('home'))->assertOk()->assertSeeInOrder($urls);
+        $this->get(route('events.show', $event))->assertOk()->assertSeeInOrder($urls);
+        $this->assertCount(4, $disk->allFiles());
+    }
+
     public function test_event_creation_validates_uploads_and_clones_own_separate_images(): void
     {
         $disk = Storage::fake('public');

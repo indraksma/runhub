@@ -27,6 +27,8 @@ class StoreEventRequest extends FormRequest
             'racepack_information' => ['nullable', 'string', 'max:5000'],
             'racepack_images' => ['sometimes', 'array', 'list'],
             'racepack_images.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'racepack_image_order' => ['sometimes', 'array', 'list'],
+            'racepack_image_order.*' => ['required', 'string', 'max:255', 'distinct'],
             'remove_racepack_images' => ['sometimes', 'array', 'list'],
             'remove_racepack_images.*' => ['required', 'string', 'max:255', 'distinct'],
             'show_racepack_announcement' => ['sometimes', 'boolean'],

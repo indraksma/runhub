@@ -50,7 +50,8 @@ class AdminController extends Controller
     public function storeEvent(StoreEventRequest $request, RacePackImageStorage $racePackImages)
     {
         $data = $request->validated();
-        unset($data['racepack_images'], $data['remove_racepack_images']);
+        $imageOrder = $data['racepack_image_order'] ?? [];
+        unset($data['racepack_images'], $data['racepack_image_order'], $data['remove_racepack_images']);
         $data['description'] = app(EventDescriptionSanitizer::class)->sanitize($data['description'] ?? null);
         $sizeChartPath = null;
         if ($request->hasFile('banner')) {
@@ -66,7 +67,7 @@ class AdminController extends Controller
         try {
             $imagePaths = $racePackImages->store($request->file('racepack_images', []));
             if ($imagePaths !== []) {
-                $data['racepack_image_paths'] = $imagePaths;
+                $data['racepack_image_paths'] = $racePackImages->orderedPaths([], $imagePaths, $imageOrder);
             }
             $this->validateRacePackAnnouncement($data, $imagePaths);
 
@@ -88,8 +89,9 @@ class AdminController extends Controller
     public function updateEvent(StoreEventRequest $request, Event $event, RacePackImageStorage $racePackImages)
     {
         $data = $request->validated();
+        $imageOrder = $data['racepack_image_order'] ?? [];
         $removeImagePaths = $data['remove_racepack_images'] ?? [];
-        unset($data['racepack_images'], $data['remove_racepack_images']);
+        unset($data['racepack_images'], $data['racepack_image_order'], $data['remove_racepack_images']);
         $data['description'] = app(EventDescriptionSanitizer::class)->sanitize($data['description'] ?? null);
         $newSizeChartPath = null;
         if ($request->hasFile('banner')) {
@@ -106,10 +108,10 @@ class AdminController extends Controller
         $newImagePaths = [];
         try {
             $newImagePaths = $racePackImages->store($request->file('racepack_images', []));
-            [$oldSizeChartPath, $removedImagePaths] = DB::transaction(function () use ($data, $event, $newImagePaths, $removeImagePaths) {
+            [$oldSizeChartPath, $removedImagePaths] = DB::transaction(function () use ($data, $event, $imageOrder, $newImagePaths, $removeImagePaths, $racePackImages) {
                 $event = Event::query()->lockForUpdate()->findOrFail($event->id);
                 $currentPaths = $event->racepack_image_paths ?? [];
-                $imagePaths = [...array_values(array_diff($currentPaths, $removeImagePaths)), ...$newImagePaths];
+                $imagePaths = $racePackImages->orderedPaths(array_diff($currentPaths, $removeImagePaths), $newImagePaths, $imageOrder);
                 if ($imagePaths !== $currentPaths) {
                     $data['racepack_image_paths'] = $imagePaths;
                 }
