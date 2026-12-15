@@ -7,7 +7,7 @@
 <div class="panel stack">
     <p>Email akan dikirim secara individual kepada <strong>{{ $draft['count'] }} pendaftar</strong>.</p>
     <div><strong>Subjek</strong><div>{{ $draft['subject'] }}</div></div>
-    <div><strong>Isi pengumuman</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $draft['body'] }}</div></div>
+    <div><strong>Isi pengumuman</strong><div class="race-pack-announcement-text">{!! $draft['html'] !!}</div></div>
     <form class="actions" method="post" action="{{ route('admin.events.racepack.send', $event) }}">
         @csrf
         <input type="hidden" name="token" value="{{ $token }}">

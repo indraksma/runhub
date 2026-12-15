@@ -17,7 +17,7 @@
     <div><strong>Subjek</strong><div>{{ $mailing->subject }}</div></div>
     <details>
         <summary>Isi pengumuman</summary>
-        <div style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $mailing->body }}</div>
+        <div class="race-pack-announcement-text">{!! $mailing->bodyHtml() !!}</div>
     </details>
     <form class="actions" method="get" action="{{ route('admin.events.racepack.show', [$event, $mailing]) }}">
         <div class="field">

@@ -1366,8 +1366,16 @@
         }
 
         .race-pack-announcement-text {
-            white-space: pre-wrap;
             overflow-wrap: anywhere
+        }
+
+        .race-pack-announcement-text a {
+            text-decoration: underline
+        }
+
+        .race-pack-announcement-text h1 {
+            font-size: 1.35rem;
+            letter-spacing: normal
         }
 
         .race-pack-announcement-image {

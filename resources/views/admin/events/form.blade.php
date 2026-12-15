@@ -39,9 +39,7 @@
         <div class="field"><label>Prefix BIB default (opsional)</label><input name="bib_prefix" value="{{ old('bib_prefix',$event->bib_prefix) }}" maxlength="10" placeholder="Kosong = nomor saja"></div>
     </div>
     <div class="field">
-        <label for="racepack-information">Informasi pengambilan race pack</label>
-        <textarea id="racepack-information" rows="4" name="racepack_information" maxlength="5000" placeholder="Jadwal, lokasi, dan persyaratan pengambilan">{{ old('racepack_information', $event->racepack_information) }}</textarea>
-        <small class="muted">Isi deskripsi jika pengumuman juga akan dikirim lewat email.</small>
+        @include('admin.events._race-pack-description')
         @include('admin.events._race-pack-images')
         <input type="hidden" name="show_racepack_announcement" value="0">
         <label class="inline-check">

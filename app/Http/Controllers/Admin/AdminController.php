@@ -13,6 +13,7 @@ use App\Models\RaceCategory;
 use App\Models\Registration;
 use App\Services\EventDescriptionSanitizer;
 use App\Services\PaymentVerificationService;
+use App\Services\RacePackDescription;
 use App\Services\RacePackImageStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
@@ -49,7 +50,7 @@ class AdminController extends Controller
 
     public function storeEvent(StoreEventRequest $request, RacePackImageStorage $racePackImages)
     {
-        $data = $request->validated();
+        $data = $this->eventData($request);
         $imageOrder = $data['racepack_image_order'] ?? [];
         unset($data['racepack_images'], $data['racepack_image_order'], $data['remove_racepack_images']);
         $data['description'] = app(EventDescriptionSanitizer::class)->sanitize($data['description'] ?? null);
@@ -88,7 +89,7 @@ class AdminController extends Controller
 
     public function updateEvent(StoreEventRequest $request, Event $event, RacePackImageStorage $racePackImages)
     {
-        $data = $request->validated();
+        $data = $this->eventData($request);
         $imageOrder = $data['racepack_image_order'] ?? [];
         $removeImagePaths = $data['remove_racepack_images'] ?? [];
         unset($data['racepack_images'], $data['racepack_image_order'], $data['remove_racepack_images']);
@@ -483,6 +484,23 @@ class AdminController extends Controller
                 'racepack_information' => 'Tambahkan deskripsi atau gambar untuk menampilkan pengumuman race pack.',
             ]);
         }
+    }
+
+    private function eventData(StoreEventRequest $request): array
+    {
+        $data = $request->validated();
+        if (array_key_exists('racepack_information_html', $data)) {
+            $data['racepack_information'] = app(RacePackDescription::class)->sanitize($data['racepack_information_html']);
+            if (strlen($data['racepack_information'] ?? '') > 65_535) {
+                throw ValidationException::withMessages(['racepack_information' => 'Deskripsi pengambilan race pack terlalu panjang.']);
+            }
+            $data['racepack_information_is_html'] = filled($data['racepack_information']);
+            unset($data['racepack_information_html']);
+        } elseif (array_key_exists('racepack_information', $data)) {
+            $data['racepack_information_is_html'] = false;
+        }
+
+        return $data;
     }
 
     private function selectedEvent(Request $request): ?Event

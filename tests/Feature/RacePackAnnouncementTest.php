@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Jobs\SendRacePackAnnouncement;
 use App\Mail\RacePackAnnouncementMail;
+use App\Mail\RegistrationStatusMail;
 use App\Models\Event;
 use App\Models\RaceCategory;
 use App\Models\RacePackMailRecipient;
@@ -58,6 +59,60 @@ class RacePackAnnouncementTest extends TestCase
 
         $event->update(['racepack_information' => 'Minggu']);
         $this->assertNotSame($version, $event->racepack_announcement_revision);
+    }
+
+    public function test_rich_description_keeps_safe_links_and_formatting_in_the_modal_and_emails(): void
+    {
+        $event = $this->event();
+        $registration = $this->registration($event->categories()->sole(), ['status' => 'verified']);
+        $edit = route('admin.events.edit', $event);
+        $update = route('admin.events.update', $event);
+        $data = $event->only(['name', 'slug', 'location', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at']) + [
+            'show_racepack_announcement' => '1',
+        ];
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get($edit)->assertOk()->assertSee('name="racepack_information_html"', false);
+
+        $this->from($edit)->put($update, $data + ['racepack_information_html' => '<div><br>&nbsp;</div>'])
+            ->assertSessionHasErrors('racepack_information');
+        $this->from($edit)->put($update, $data + [
+            'racepack_information_html' => '<div><strong>Lokasi</strong> <a href="https://maps.example.test" onclick="unsafe()">Lihat peta</a>.'
+                .' Cadangan (https://example.test/peta?a=1&amp;b=2). <a href="javascript:unsafe()">Rute</a></div><script>unsafe()</script>',
+        ])->assertSessionHasNoErrors();
+        $event->refresh();
+        $this->assertTrue($event->racepack_information_is_html);
+        $this->assertStringNotContainsString('unsafe()', $event->racepack_information);
+
+        $map = '<a href="https://maps.example.test">Lihat peta</a>';
+        $backup = '<a href="https://example.test/peta?a=1&amp;b=2">https://example.test/peta?a=1&amp;b=2</a>';
+        foreach ([route('home'), route('events.show', $event), route('registrations.show', $registration)] as $page) {
+            $this->get($page)->assertOk()->assertSee('<strong>Lokasi</strong>', false)
+                ->assertSee($map, false)->assertSee($backup, false)->assertDontSee('unsafe()', false);
+        }
+        $this->assertStringContainsString($map, (new RegistrationStatusMail($registration, 'verified'))->render());
+
+        $preview = $this->post(route('admin.events.racepack.preview', $event), ['mode' => 'all'])->assertOk()->assertSee($map, false);
+        $this->post(route('admin.events.racepack.send', $event), ['token' => $preview->viewData('token')])->assertSessionHasNoErrors();
+        $mailing = $event->racePackMailings()->sole();
+        $this->assertTrue($mailing->body_is_html);
+        $this->get(route('admin.events.racepack.show', [$event, $mailing]))->assertOk()->assertSee($backup, false);
+        (new SendRacePackAnnouncement($mailing->recipients()->sole()->id))->handle();
+        $body = Mail::mailer()->getSymfonyTransport()->messages()->sole()->getOriginalMessage()->getHtmlBody();
+        $this->assertStringContainsString($map, $body);
+        $this->assertStringContainsString($backup, $body);
+    }
+
+    public function test_existing_plain_descriptions_link_urls_and_keep_html_like_text_literal(): void
+    {
+        $event = $this->event();
+        $event->update([
+            'show_racepack_announcement' => true,
+            'racepack_information' => "<b>Petunjuk</b>\nPeta: https://maps.example.test/lokasi.",
+        ]);
+
+        $this->get(route('home'))->assertOk()
+            ->assertSee('&lt;b&gt;Petunjuk&lt;/b&gt;', false)
+            ->assertSee('<a href="https://maps.example.test/lokasi">https://maps.example.test/lokasi</a>.', false);
     }
 
     public function test_admin_can_append_and_remove_race_pack_images_and_publish_an_image_only_announcement(): void

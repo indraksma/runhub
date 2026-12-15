@@ -17,12 +17,7 @@
             <p><strong>Nomor BIB: {{ $registration->bib_number }}</strong><br>Kategori:
                 {{ $registration->raceCategory->name }}<br>Event: {{ $registration->raceCategory->event->name }}</p>
             <h3>Konfirmasi offline & pengambilan racepack</h3>
-            <p>{!! nl2br(
-                e(
-                    $registration->raceCategory->event->racepack_information ?:
-                    'Bawa identitas dan tunjukkan email konfirmasi ini saat pengambilan racepack.',
-                ),
-            ) !!}</p>
+            <div>{!! $registration->raceCategory->event->racePackInformationHtml('Bawa identitas dan tunjukkan email konfirmasi ini saat pengambilan racepack.') !!}</div>
         @elseif($type === 'rejected')
             <h2>Bukti pembayaran perlu diperbaiki</h2>
             <p>Halo {{ $registration->participant_name }}, bukti pembayaran untuk invoice

@@ -40,6 +40,7 @@ class SendRacePackAnnouncement implements ShouldQueue
             $message = Mail::to($recipient->email)->send(new RacePackAnnouncementMail(
                 $recipient->mailing->subject,
                 $recipient->mailing->body,
+                (bool) $recipient->mailing->body_is_html,
             ));
             if (! $message) {
                 throw new RuntimeException('Race pack email was not accepted by the mailer.');

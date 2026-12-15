@@ -34,7 +34,7 @@ class RacePackMailingService
             throw ValidationException::withMessages(['mailing' => 'Sebagian pendaftar pilihan sudah tidak tersedia untuk event ini.']);
         }
 
-        return $draft;
+        return $draft + ['html' => app(RacePackDescription::class)->render($draft['body'], $draft['body_is_html'])];
     }
 
     public function confirm(Event $event, string $token, ?array $preview): RacePackMailing
@@ -67,6 +67,7 @@ class RacePackMailingService
                 'confirmation_token' => $token,
                 'subject' => $draft['subject'],
                 'body' => $draft['body'],
+                'body_is_html' => $draft['body_is_html'],
             ]);
             foreach ($recipients as $registration) {
                 $recipient = $mailing->recipients()->create([
@@ -93,12 +94,14 @@ class RacePackMailingService
     {
         $subject = 'Pengambilan Race Pack | '.str_replace(["\r", "\n"], ' ', $event->name);
         $body = trim((string) $event->racepack_information);
+        $bodyIsHtml = (bool) $event->racepack_information_is_html;
 
         return [
             'subject' => $subject,
             'body' => $body,
+            'body_is_html' => $bodyIsHtml,
             'count' => $recipients->count(),
-            'fingerprint' => hash('sha256', json_encode([$subject, $body, $recipients->toArray()], JSON_THROW_ON_ERROR)),
+            'fingerprint' => hash('sha256', json_encode([$subject, $body, $bodyIsHtml, $recipients->toArray()], JSON_THROW_ON_ERROR)),
         ];
     }
 }

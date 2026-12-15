@@ -25,6 +25,7 @@ class StoreEventRequest extends FormRequest
             'status' => ['required', 'in:draft,published,closed,archived'],
             'bib_prefix' => ['nullable', 'alpha_num', 'max:10'],
             'racepack_information' => ['nullable', 'string', 'max:5000'],
+            'racepack_information_html' => ['nullable', 'string', 'max:32000'],
             'racepack_images' => ['sometimes', 'array', 'list'],
             'racepack_images.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
             'racepack_image_order' => ['sometimes', 'array', 'list'],

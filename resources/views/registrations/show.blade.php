@@ -13,7 +13,10 @@
     </div>
     <a class="btn btn-light" href="{{ route('registrations.invoice',$registration) }}">Unduh invoice PDF ↓</a>
     @if($registration->status === 'verified')
-        <div class="alert alert-success"><strong>Pembayaran terverifikasi.</strong><br>{!! nl2br(e($registration->raceCategory->event->racepack_information ?: 'Bawa identitas dan tunjukkan email konfirmasi ini saat pengambilan racepack.')) !!}</div>
+        <div class="alert alert-success">
+            <strong>Pembayaran terverifikasi.</strong>
+            <div class="race-pack-announcement-text">{!! $registration->raceCategory->event->racePackInformationHtml('Bawa identitas dan tunjukkan email konfirmasi ini saat pengambilan racepack.') !!}</div>
+        </div>
     @else
         @if($registration->status === 'rejected')
             <div class="alert alert-error"><strong>Pembayaran ditolak:</strong> {{ $registration->rejection_reason }}</div>
