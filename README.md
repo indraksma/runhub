@@ -170,6 +170,12 @@ php artisan config:clear
 php artisan queue:restart
 ```
 
+## Pendaftaran susulan
+
+Dari **Data pendaftar**, pilih event yang berstatus terbit atau ditutup, lalu buka **Tambah pendaftaran susulan**. Masukkan identitas peserta dan nominal pembayaran yang sudah diterima. Selama kuota kategori masih tersedia, aplikasi menerbitkan invoice lunas dan BIB, lalu mengantrekan email pendaftaran beserta PDF dan email bukti pembayaran untuk pengambilan race pack. Status kedua email tersedia di detail pendaftar.
+
+Jalankan migrasi dan mulai ulang worker antrean database saat menerapkan fitur. Verifikasi kedua email dengan satu alamat uji.
+
 ## Pengumuman pengambilan race pack
 
 Simpan informasi pengambilan di **Edit Event**. Aktifkan opsi tampil di halaman publik untuk membuka modal sekali per versi pengumuman dalam sesi tab pengunjung. Dari halaman edit, buka **Kirim email race pack** untuk memilih seluruh pendaftar atau peserta tertentu, melihat pratinjau, dan memantau hasil pengiriman.

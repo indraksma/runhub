@@ -328,7 +328,10 @@ class AdminController extends Controller
         $query = $this->registrationQuery($request, $event);
 
         return view('admin.registrations.index', [
-            'registrations' => $query->paginate(20)->withQueryString(),
+            'registrations' => $query->with(['notificationLogs' => fn ($logs) => $logs
+                ->select('id', 'registration_id', 'type', 'status')
+                ->where('channel', 'email')->whereIn('type', ['invoice', 'verified'])->latest('id'),
+            ])->paginate(20)->withQueryString(),
             'events' => Event::query()->latest('event_date')->get(),
             'event' => $event,
             'categories' => $event?->categories()->orderBy('name')->get() ?? collect(),

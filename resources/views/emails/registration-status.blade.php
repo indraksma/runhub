@@ -5,8 +5,15 @@
     <div style="max-width:640px;margin:auto;padding:28px">
         <h1 style="margin-bottom:8px">{{ config('app.name') }}</h1>
         @if ($type === 'verified')
-            <h2>Pendaftaran berhasil diverifikasi</h2>
-            <p>Halo {{ $registration->participant_name }}, pembayaran Anda telah disetujui.</p>
+            <h2>{{ $registration->isOffline() ? 'Bukti pembayaran pendaftaran' : 'Pendaftaran berhasil diverifikasi' }}</h2>
+            @if ($registration->isOffline())
+                <p>Halo {{ $registration->participant_name }}, pembayaran pendaftaran Anda sudah diterima lunas.</p>
+                <p>Invoice: <strong>{{ $registration->invoice_number }}</strong><br>
+                    Nominal lunas: <strong>Rp {{ number_format((float) $registration->amount, 0, ',', '.') }}</strong></p>
+                <p>Tunjukkan email ini saat pengambilan race pack.</p>
+            @else
+                <p>Halo {{ $registration->participant_name }}, pembayaran Anda telah disetujui.</p>
+            @endif
             <p><strong>Nomor BIB: {{ $registration->bib_number }}</strong><br>Kategori:
                 {{ $registration->raceCategory->name }}<br>Event: {{ $registration->raceCategory->event->name }}</p>
             <h3>Konfirmasi offline & pengambilan racepack</h3>
@@ -31,7 +38,11 @@
             <p>Invoice: <strong>{{ $registration->invoice_number }}</strong><br>Kategori:
                 {{ $registration->raceCategory->name }}<br>Total: <strong>Rp
                     {{ number_format((float) $registration->amount, 0, ',', '.') }}</strong></p>
-            <p>Invoice PDF terlampir. Selesaikan pembayaran dan unggah bukti melalui halaman status pendaftaran.</p>
+            @if ($registration->isOffline())
+                <p>Pembayaran offline sudah diterima lunas. Invoice PDF terlampir.</p>
+            @else
+                <p>Invoice PDF terlampir. Selesaikan pembayaran dan unggah bukti melalui halaman status pendaftaran.</p>
+            @endif
         @endif
         <p><a href="{{ route('registrations.lookup') }}"
                 style="display:inline-block;padding:12px 20px;background:#17201b;color:white;text-decoration:none;border-radius:24px">Cek

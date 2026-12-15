@@ -52,6 +52,11 @@ class Event extends Model
         return $this->status === 'published' && now()->between($this->registration_opens_at, $this->registration_closes_at);
     }
 
+    public function allowsOfflineRegistration(): bool
+    {
+        return in_array($this->status, ['published', 'closed'], true);
+    }
+
     public function isRegistrationUpcoming(): bool
     {
         return $this->status === 'published' && now()->isBefore($this->registration_opens_at);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\OfflineRegistrationController;
 use App\Http\Controllers\Admin\RacePackMailingController;
 use App\Http\Controllers\Admin\SiteSettingController;
 use App\Http\Controllers\AuthController;
@@ -43,6 +44,8 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
         Route::post('/events', [AdminController::class, 'storeEvent'])->name('events.store');
         Route::get('/events/{event}/edit', [AdminController::class, 'editEvent'])->name('events.edit');
         Route::put('/events/{event}', [AdminController::class, 'updateEvent'])->name('events.update');
+        Route::get('/events/{event}/offline-registrations', [OfflineRegistrationController::class, 'create'])->name('events.offline-registrations.create');
+        Route::post('/events/{event}/offline-registrations', [OfflineRegistrationController::class, 'store'])->name('events.offline-registrations.store');
         Route::prefix('/events/{event}/race-pack')->name('events.racepack.')->group(function () {
             Route::get('/', [RacePackMailingController::class, 'index'])->name('index');
             Route::post('/preview', [RacePackMailingController::class, 'preview'])->name('preview');

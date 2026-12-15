@@ -3,7 +3,12 @@
 @section('admin-content')
 <div class="section-head">
     <div><div class="eyebrow">Manajemen peserta</div><h2>Data pendaftar</h2></div>
-    <span class="badge">{{ $registrations->total() }} data</span>
+    <div class="actions">
+        <span class="badge">{{ $registrations->total() }} data</span>
+        @if($event?->allowsOfflineRegistration())
+            <a class="btn btn-lime" href="{{ route('admin.events.offline-registrations.create', $event) }}">Tambah pendaftaran susulan</a>
+        @endif
+    </div>
 </div>
 <form class="panel stack" method="get" action="{{ route('admin.registrations.index') }}">
     <div class="fields-2">
@@ -67,7 +72,9 @@
                 <div class="detail-item"><span>Nomor invoice</span><strong>{{ $registration->invoice_number }}</strong></div>
                 <div class="detail-item"><span>Event</span><strong>{{ $registration->raceCategory->event->name }}</strong></div>
                 <div class="detail-item"><span>Kategori</span><strong>{{ $registration->raceCategory->name }}</strong></div>
-                <div class="detail-item"><span>Tier harga</span><strong>{{ $registration->pricingTier?->name ?: 'Harga normal' }}</strong></div>
+                @unless($registration->isOffline())
+                    <div class="detail-item"><span>Tier harga</span><strong>{{ $registration->pricingTier?->name ?: 'Harga normal' }}</strong></div>
+                @endunless
                 <div class="detail-item"><span>Nominal</span><strong>Rp {{ number_format((float) $registration->amount, 0, ',', '.') }}</strong></div>
                 <div class="detail-item"><span>Status pendaftaran</span><strong>{{ ucwords(str_replace('_', ' ', $registration->status)) }}</strong></div>
                 <div class="detail-item"><span>Nomor BIB</span><strong>{{ $registration->bib_number ?: 'Belum tersedia' }}</strong>@unless($registration->bib_number)<p class="muted">Dibuat otomatis setelah pembayaran disetujui.</p>@endunless</div>
@@ -99,6 +106,13 @@
             <div class="detail-grid">
                 <div class="detail-item"><span>Status pembayaran terakhir</span><strong>{{ $registration->latestPayment ? ucwords(str_replace('_', ' ', $registration->latestPayment->status)) : '-' }}</strong></div>
                 <div class="detail-item"><span>Metode pembayaran</span><strong>{{ $registration->latestPayment?->methodLabel() ?: '-' }}</strong></div>
+                @if($registration->isOffline())
+                    @foreach(['invoice' => 'Email pendaftaran', 'verified' => 'Email bukti pembayaran'] as $type => $label)
+                        <div class="detail-item"><span>{{ $label }}</span><strong>{{ match($registration->notificationLogs->firstWhere('type', $type)?->status) {
+                            'sent' => 'Berhasil dikirim', 'sending' => 'Sedang dikirim', 'failed' => 'Gagal', default => 'Dalam antrean',
+                        } }}</strong></div>
+                    @endforeach
+                @endif
                 @if($registration->rejection_reason)
                     <div class="detail-item detail-item-wide"><span>Alasan penolakan</span><p>{{ $registration->rejection_reason }}</p></div>
                 @endif

@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 class PaymentVerificationService
 {
-    public function approve(Payment $payment, User $admin): Payment
+    public function approve(Payment $payment, User $admin, bool $notify = true): Payment
     {
         $payment = DB::transaction(function () use ($payment, $admin) {
             $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
@@ -24,8 +24,10 @@ class PaymentVerificationService
             $registration->update(['status' => 'verified', 'bib_number' => $bib, 'verified_at' => now(), 'rejection_reason' => null]);
 
             return $payment;
-        });
-        SendRegistrationEmail::dispatch($payment->registration_id, 'verified');
+        }, 3);
+        if ($notify) {
+            SendRegistrationEmail::dispatch($payment->registration_id, 'verified');
+        }
 
         return $payment->refresh();
     }

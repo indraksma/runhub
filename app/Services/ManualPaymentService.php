@@ -28,6 +28,14 @@ class ManualPaymentService implements PaymentService
         ]);
     }
 
+    public function createOffline(Registration $registration): Payment
+    {
+        return $registration->payments()->create([
+            'method' => 'offline',
+            'status' => 'submitted',
+        ]);
+    }
+
     public function selectAccount(Payment $payment, EventPaymentAccount $account): Payment
     {
         return DB::transaction(function () use ($payment, $account) {

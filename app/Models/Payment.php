@@ -38,6 +38,7 @@ class Payment extends Model
         return match ($this->method) {
             'static_qris' => 'QRIS',
             'bank_transfer' => 'Transfer bank',
+            'offline' => 'Offline',
             default => (string) str($this->method)->replace('_', ' ')->title(),
         };
     }

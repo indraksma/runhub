@@ -13,12 +13,17 @@ class Registration extends Model
         'user_id', 'participant_name', 'nickname', 'participant_email', 'participant_phone', 'birth_date',
         'gender', 'blood_type', 'emergency_contact_name', 'emergency_contact_phone',
         'race_category_id', 'pricing_tier_id', 'invoice_number', 'bib_number', 'status',
-        'amount', 'jersey_size', 'additional_data', 'rejection_reason', 'verified_at',
+        'amount', 'jersey_size', 'additional_data', 'rejection_reason', 'verified_at', 'offline_submission_token',
     ];
 
     protected function casts(): array
     {
         return ['amount' => 'decimal:2', 'additional_data' => 'array', 'birth_date' => 'date', 'verified_at' => 'datetime'];
+    }
+
+    public function isOffline(): bool
+    {
+        return $this->offline_submission_token !== null;
     }
 
     public function user(): BelongsTo

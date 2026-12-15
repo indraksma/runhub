@@ -11,6 +11,8 @@ interface PaymentService
 {
     public function create(Registration $registration): Payment;
 
+    public function createOffline(Registration $registration): Payment;
+
     public function selectAccount(Payment $payment, EventPaymentAccount $account): Payment;
 
     public function submitProof(Payment $payment, UploadedFile $proof): Payment;

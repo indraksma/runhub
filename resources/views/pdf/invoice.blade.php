@@ -73,7 +73,7 @@
         </tr>
         <tr>
             <td>Status</td>
-            <td>{{ strtoupper(str_replace('_', ' ', $registration->status)) }}</td>
+            <td>{{ $registration->isOffline() ? 'LUNAS' : strtoupper(str_replace('_', ' ', $registration->status)) }}</td>
         </tr>
     </table>
     <div class="box">
@@ -114,8 +114,12 @@
                 <td>Rp {{ number_format((float) $registration->amount, 0, ',', '.') }}</td>
             </tr>
     </table>
-    <p class="muted">Bayar sesuai nominal invoice, kemudian unggah bukti pembayaran melalui halaman Cek Pendaftaran.
-        Simpan nomor invoice dan gunakan email yang sama untuk mengakses status.</p>
+    @if ($registration->isOffline())
+        <p class="muted">Pembayaran offline sudah diterima. Simpan nomor invoice dan gunakan email yang sama untuk mengakses status pendaftaran.</p>
+    @else
+        <p class="muted">Bayar sesuai nominal invoice, kemudian unggah bukti pembayaran melalui halaman Cek Pendaftaran.
+            Simpan nomor invoice dan gunakan email yang sama untuk mengakses status.</p>
+    @endif
 </body>
 
 </html>

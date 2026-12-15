@@ -17,7 +17,7 @@ class RegistrationStatusMail extends Mailable
     public function build(): self
     {
         $subject = match ($this->type) {
-            'verified' => 'Pendaftaran berhasil diverifikasi',
+            'verified' => $this->registration->isOffline() ? 'Bukti pembayaran pendaftaran' : 'Pendaftaran berhasil diverifikasi',
             'rejected' => 'Bukti pembayaran perlu diperbaiki',
             default => 'Konfirmasi pendaftaran dan invoice',
         };
