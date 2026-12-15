@@ -324,6 +324,10 @@
             color: #865f00
         }
 
+        .bg-secondary {
+            background-color: #6c757d !important;
+        }
+
         .form-shell {
             width: min(760px, calc(100% - 32px));
             margin: 52px auto
