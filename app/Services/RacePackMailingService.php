@@ -14,20 +14,23 @@ use LogicException;
 
 class RacePackMailingService
 {
-    public function registrations(Event $event): Builder
+    public function registrations(Event $event, bool $verifiedOnly = false): Builder
     {
-        return Registration::query()->whereRelation('raceCategory', 'event_id', $event->id);
+        return Registration::query()
+            ->whereRelation('raceCategory', 'event_id', $event->id)
+            ->when($verifiedOnly, fn (Builder $query) => $query->where('status', 'verified'));
     }
 
-    public function preview(Event $event, ?array $registrationIds): array
+    public function preview(Event $event, ?array $registrationIds, bool $verifiedOnly = false): array
     {
-        $draft = $this->draft($event, $this->recipients($event, $registrationIds));
-        if ($draft['body'] === '' || $draft['count'] === 0) {
-            throw ValidationException::withMessages([
-                'mailing' => $draft['body'] === ''
-                    ? 'Simpan informasi pengambilan race pack di Edit Event terlebih dahulu.'
-                    : 'Belum ada pendaftar untuk pengiriman ini.',
-            ]);
+        $draft = $this->draft($event, $this->recipients($event, $registrationIds, $verifiedOnly));
+        if ($draft['body'] === '') {
+            throw ValidationException::withMessages(['mailing' => 'Simpan informasi pengambilan race pack di Edit Event terlebih dahulu.']);
+        }
+        if ($draft['count'] === 0) {
+            throw ValidationException::withMessages(['mailing' => $verifiedOnly
+                ? 'Belum ada peserta terverifikasi untuk event ini.'
+                : 'Belum ada pendaftar untuk pengiriman ini.']);
         }
 
         if ($registrationIds !== null && $draft['count'] !== count($registrationIds)) {
@@ -52,7 +55,7 @@ class RacePackMailingService
                 throw ValidationException::withMessages(['mailing' => 'Konfirmasi kedaluwarsa. Buat pratinjau baru.']);
             }
 
-            $recipients = $this->recipients($event, $preview['registration_ids'], lock: true);
+            $recipients = $this->recipients($event, $preview['registration_ids'], $preview['verified_only'] ?? false, lock: true);
             $draft = $this->draft($event, $recipients);
             if ($draft['fingerprint'] !== $preview['fingerprint']) {
                 throw ValidationException::withMessages(['mailing' => 'Isi pengumuman atau daftar penerima berubah. Tinjau kembali sebelum mengirim.']);
@@ -81,9 +84,9 @@ class RacePackMailingService
         }, 3);
     }
 
-    private function recipients(Event $event, ?array $registrationIds, bool $lock = false): Collection
+    private function recipients(Event $event, ?array $registrationIds, bool $verifiedOnly, bool $lock = false): Collection
     {
-        return $this->registrations($event)
+        return $this->registrations($event, $verifiedOnly)
             ->when($registrationIds !== null, fn (Builder $query) => $query->whereIntegerInRaw('id', $registrationIds))
             ->when($lock, fn (Builder $query) => $query->lockForUpdate())
             ->orderBy('id')

@@ -287,6 +287,54 @@ class RacePackAnnouncementTest extends TestCase
         $this->get(route('admin.events.racepack.show', [$other, $mailing]))->assertNotFound();
     }
 
+    public function test_verified_mode_sends_only_to_verified_registrations_for_the_event(): void
+    {
+        $event = $this->event();
+        $category = $event->categories()->sole();
+        $verified = $this->registration($category, ['status' => 'verified']);
+        $pending = $this->registration($category, ['participant_name' => 'Peserta Menunggu']);
+        $this->registration($category, ['status' => 'awaiting_verification']);
+        $this->registration($category, ['status' => 'rejected']);
+        $otherEvent = $this->event('other-event', 'draft');
+        $this->registration($otherEvent->categories()->sole(), ['status' => 'verified']);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+
+        $this->get(route('admin.events.racepack.index', [$event, 'status' => 'pending_payment']))
+            ->assertOk()->assertSee('Peserta Menunggu')->assertSee('Peserta terverifikasi (1)');
+        $preview = $this->post(route('admin.events.racepack.preview', $event), [
+            'mode' => 'verified',
+            'selection' => json_encode([$pending->id]),
+        ])->assertOk()->assertSee('1 peserta terverifikasi');
+        $this->post(route('admin.events.racepack.send', $event), ['token' => $preview->viewData('token')])
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertSame($verified->id, RacePackMailRecipient::sole()->registration_id);
+    }
+
+    public function test_verified_mode_requires_a_new_preview_after_verification_status_changes(): void
+    {
+        $event = $this->event();
+        $category = $event->categories()->sole();
+        $previous = $this->registration($category, ['status' => 'verified']);
+        $pending = $this->registration($category);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+
+        $token = $this->preview($event, ['mode' => 'verified'], 1);
+        $previous->update(['status' => 'rejected']);
+        $pending->update(['status' => 'verified']);
+        $this->post(route('admin.events.racepack.send', $event), ['token' => $token])
+            ->assertSessionHasErrors('mailing');
+
+        $pending->update(['status' => 'pending_payment']);
+        $this->from(route('admin.events.racepack.index', $event))
+            ->post(route('admin.events.racepack.preview', $event), ['mode' => 'verified'])
+            ->assertSessionHasErrors(['mailing' => 'Belum ada peserta terverifikasi untuk event ini.']);
+
+        $this->assertDatabaseEmpty('race_pack_mailings');
+        $this->assertDatabaseEmpty('jobs');
+    }
+
     public function test_admin_can_filter_and_send_a_manual_selection_from_different_pages(): void
     {
         $event = $this->event();

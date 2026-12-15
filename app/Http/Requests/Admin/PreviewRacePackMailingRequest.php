@@ -22,7 +22,7 @@ class PreviewRacePackMailingRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'mode' => ['required', 'in:all,manual'],
+            'mode' => ['required', 'in:all,verified,manual'],
             'registration_ids' => ['exclude_unless:mode,manual', 'required', 'array', 'list', 'min:1'],
             'registration_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
         ];

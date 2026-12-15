@@ -5,7 +5,7 @@
     <div><div class="eyebrow">{{ $event->name }}</div><h2>Pratinjau email race pack</h2></div>
 </div>
 <div class="panel stack">
-    <p>Email akan dikirim secara individual kepada <strong>{{ $draft['count'] }} pendaftar</strong>.</p>
+    <p>Email akan dikirim secara individual kepada <strong>{{ $draft['count'] }} {{ $verifiedOnly ? 'peserta terverifikasi' : 'pendaftar' }}</strong>.</p>
     <div><strong>Subjek</strong><div>{{ $draft['subject'] }}</div></div>
     <div><strong>Isi pengumuman</strong><div class="race-pack-announcement-text">{!! $draft['html'] !!}</div></div>
     <form class="actions" method="post" action="{{ route('admin.events.racepack.send', $event) }}">

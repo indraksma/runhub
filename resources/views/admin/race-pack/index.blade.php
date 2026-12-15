@@ -26,9 +26,10 @@
             <label for="race-pack-mode">Penerima</label>
             <select id="race-pack-mode" name="mode">
                 <option value="all" @selected(old('mode') === 'all')>Semua pendaftar ({{ $total }})</option>
+                <option value="verified" @selected(old('mode') === 'verified')>Peserta terverifikasi ({{ $verifiedTotal }})</option>
                 <option value="manual" @selected(old('mode') === 'manual')>Pilih manual</option>
             </select>
-            <small class="muted">Mode semua mencakup setiap status dan pendaftar di luar hasil filter.</small>
+            <small class="muted">Opsi semua pendaftar dan peserta terverifikasi berlaku untuk seluruh event, termasuk di luar hasil filter tabel.</small>
         </div>
         <div class="actions">
             <button class="btn btn-lime" @disabled($total === 0)>Pratinjau email</button>

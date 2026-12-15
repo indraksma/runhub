@@ -31,6 +31,7 @@ class RacePackMailingController extends Controller
             'status' => $status,
             'statuses' => (clone $registrations)->distinct()->orderBy('status')->pluck('status'),
             'total' => (clone $registrations)->count(),
+            'verifiedTotal' => $service->registrations($event, verifiedOnly: true)->count(),
             'registrations' => $registrations
                 ->when($status !== '', fn (Builder $query) => $query->where('status', $status))
                 ->when($search !== '', function (Builder $query) use ($search): void {
@@ -53,22 +54,24 @@ class RacePackMailingController extends Controller
     {
         $data = $request->validated();
         $registrationIds = $data['mode'] === 'manual' ? array_map(intval(...), $data['registration_ids']) : null;
+        $verifiedOnly = $data['mode'] === 'verified';
 
         try {
-            $draft = $service->preview($event, $registrationIds);
+            $draft = $service->preview($event, $registrationIds, $verifiedOnly);
         } catch (ValidationException $exception) {
-            return back()->withErrors($exception->errors());
+            return back()->withErrors($exception->errors())->withInput($request->only('mode'));
         }
 
         $token = (string) Str::uuid();
         $request->session()->put("race_pack_preview.{$event->id}", [
             'token' => $token,
             'registration_ids' => $registrationIds,
+            'verified_only' => $verifiedOnly,
             'fingerprint' => $draft['fingerprint'],
             'expires_at' => now()->addMinutes(30)->timestamp,
         ]);
 
-        return view('admin.race-pack.preview', compact('event', 'draft', 'token'));
+        return view('admin.race-pack.preview', compact('event', 'draft', 'token', 'verifiedOnly'));
     }
 
     public function send(Request $request, Event $event, RacePackMailingService $service): RedirectResponse
