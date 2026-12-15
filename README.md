@@ -178,6 +178,8 @@ Jalankan migrasi dan mulai ulang worker antrean database saat menerapkan fitur. 
 
 ## Pengumuman pengambilan race pack
 
+Di **Edit Event**, unggah gambar pengumuman JPG, PNG, atau WebP hingga 4 MB per gambar. Gambar dapat ditambahkan dan dihapus satu per satu serta tampil di modal yang bisa digulir. Isi deskripsi untuk pengumuman yang akan dikirim lewat email.
+
 Simpan informasi pengambilan di **Edit Event**. Aktifkan opsi tampil di halaman publik untuk membuka modal sekali per versi pengumuman dalam sesi tab pengunjung. Dari halaman edit, buka **Kirim email race pack** untuk memilih seluruh pendaftar atau peserta tertentu, melihat pratinjau, dan memantau hasil pengiriman.
 
 Jalankan migrasi untuk mengaktifkan fitur ini. Pengiriman race pack memakai antrean `database` pada koneksi database aplikasi. Gunakan worker yang mendengarkan antrean tersebut, misalnya `php artisan queue:work database`. Setelah mengatur mailer pengiriman, verifikasi dengan satu alamat uji sebelum mengirim ke seluruh pendaftar.

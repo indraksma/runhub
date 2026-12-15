@@ -543,17 +543,17 @@ class RegistrationFlowTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $query = ['event_id' => $event->id, 'search' => 'BibStar'];
 
-        $this->actingAs($admin)->get(route('admin.registrations.index', $query))
+        $response = $this->actingAs($admin)->get(route('admin.registrations.index', $query))
             ->assertOk()
             ->assertSee('INV-EXPORT')
             ->assertSee('BibStar')
             ->assertSee('data-modal-open="registration-detail-'.$registration->id.'"', false)
             ->assertSee('id="registration-detail-'.$registration->id.'"', false)
             ->assertSee('margin: auto', false)
-            ->assertSee('Nama lengkap')
             ->assertSee('Kontak darurat')
             ->assertSee('Dibuat otomatis setelah pembayaran disetujui.')
             ->assertDontSee('href="'.route('registrations.show', $registration).'"', false);
+        $this->assertMatchesRegularExpression('/Nama\s+lengkap/', $response->getContent());
 
         $registration->load(['raceCategory.event', 'pricingTier', 'latestPayment']);
         $export = new RegistrationsExport(collect([$registration]));

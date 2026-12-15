@@ -40,9 +40,10 @@ class OfflineRegistrationTest extends TestCase
             'amount' => 120000,
         ]);
         $admin = User::factory()->create(['role' => 'admin']);
+        $formUrl = route('admin.events.offline-registrations.create', $event);
         $this->actingAs($admin)->get(route('admin.registrations.index', ['event_id' => $event->id]))
-            ->assertOk()->assertSee('Tambah pendaftaran susulan');
-        $form = $this->get(route('admin.events.offline-registrations.create', $event))
+            ->assertOk()->assertSee('href="'.$formUrl.'"', false);
+        $form = $this->get($formUrl)
             ->assertOk()->assertSee('Nominal yang diterima')->assertSee($category->name);
         $data = array_replace($this->data($event), ['submission_token' => $form->viewData('submissionToken')]);
         $store = route('admin.events.offline-registrations.store', $event);

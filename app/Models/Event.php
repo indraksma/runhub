@@ -11,12 +11,12 @@ class Event extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'slug', 'description', 'location', 'event_date', 'registration_opens_at', 'registration_closes_at', 'status', 'banner_path', 'size_chart_path', 'bib_prefix', 'racepack_information', 'show_racepack_announcement'];
+    protected $fillable = ['name', 'slug', 'description', 'location', 'event_date', 'registration_opens_at', 'registration_closes_at', 'status', 'banner_path', 'size_chart_path', 'bib_prefix', 'racepack_information', 'show_racepack_announcement', 'racepack_image_paths'];
 
     protected static function booted(): void
     {
         static::saving(function (Event $event): void {
-            if ($event->isDirty('racepack_information')) {
+            if ($event->isDirty(['racepack_information', 'racepack_image_paths'])) {
                 $event->racepack_announcement_revision = (string) Str::uuid();
             }
         });
@@ -29,6 +29,7 @@ class Event extends Model
             'registration_opens_at' => 'datetime',
             'registration_closes_at' => 'datetime',
             'show_racepack_announcement' => 'boolean',
+            'racepack_image_paths' => 'array',
         ];
     }
 
@@ -66,7 +67,7 @@ class Event extends Model
     {
         return $this->status === 'published'
             && $this->show_racepack_announcement
-            && filled($this->racepack_information);
+            && (filled($this->racepack_information) || filled($this->racepack_image_paths));
     }
 
     public function getRouteKeyName(): string

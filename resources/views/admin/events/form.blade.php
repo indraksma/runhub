@@ -41,6 +41,26 @@
     <div class="field">
         <label for="racepack-information">Informasi pengambilan race pack</label>
         <textarea id="racepack-information" rows="4" name="racepack_information" maxlength="5000" placeholder="Jadwal, lokasi, dan persyaratan pengambilan">{{ old('racepack_information', $event->racepack_information) }}</textarea>
+        <small class="muted">Isi deskripsi jika pengumuman juga akan dikirim lewat email.</small>
+        <label for="racepack-images">Gambar pengumuman race pack</label>
+        <input id="racepack-images" type="file" name="racepack_images[]" accept="image/jpeg,image/png,image/webp" multiple>
+        <small class="muted">Pilih satu atau beberapa gambar JPG, PNG, atau WebP, maksimal 4 MB per gambar.</small>
+        @if(filled($event->racepack_image_paths))
+            <div class="race-pack-admin-images">
+                @foreach($event->racepack_image_paths as $path)
+                    <div class="stack">
+                        <a href="{{ Storage::disk('public')->url($path) }}" target="_blank" rel="noopener">
+                            <img src="{{ Storage::disk('public')->url($path) }}" alt="Lihat gambar race pack {{ $loop->iteration }}" loading="lazy">
+                        </a>
+                        <label class="inline-check">
+                            <input type="checkbox" name="remove_racepack_images[]" value="{{ $path }}"
+                                @checked(in_array($path, (array) old('remove_racepack_images'), true))>
+                            Hapus gambar {{ $loop->iteration }}
+                        </label>
+                    </div>
+                @endforeach
+            </div>
+        @endif
         <input type="hidden" name="show_racepack_announcement" value="0">
         <label class="inline-check">
             <input type="checkbox" name="show_racepack_announcement" value="1" @checked(old('show_racepack_announcement', $event->show_racepack_announcement))>

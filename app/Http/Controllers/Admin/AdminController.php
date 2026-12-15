@@ -13,6 +13,7 @@ use App\Models\RaceCategory;
 use App\Models\Registration;
 use App\Services\EventDescriptionSanitizer;
 use App\Services\PaymentVerificationService;
+use App\Services\RacePackImageStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -46,9 +47,10 @@ class AdminController extends Controller
         return view('admin.events.form', compact('event'));
     }
 
-    public function storeEvent(StoreEventRequest $request)
+    public function storeEvent(StoreEventRequest $request, RacePackImageStorage $racePackImages)
     {
         $data = $request->validated();
+        unset($data['racepack_images'], $data['remove_racepack_images']);
         $data['description'] = app(EventDescriptionSanitizer::class)->sanitize($data['description'] ?? null);
         $sizeChartPath = null;
         if ($request->hasFile('banner')) {
@@ -60,16 +62,22 @@ class AdminController extends Controller
         }
         unset($data['banner'], $data['size_chart'], $data['remove_size_chart']);
 
+        $imagePaths = [];
         try {
+            $imagePaths = $racePackImages->store($request->file('racepack_images', []));
+            if ($imagePaths !== []) {
+                $data['racepack_image_paths'] = $imagePaths;
+            }
+            $this->validateRacePackAnnouncement($data, $imagePaths);
+
             $event = DB::transaction(function () use ($data) {
                 $this->ensureOnlyPublishedEvent($data['status']);
 
                 return Event::create($data);
             });
         } catch (\Throwable $e) {
-            if ($sizeChartPath) {
-                Storage::disk('public')->delete($sizeChartPath);
-            }
+            $racePackImages->delete($imagePaths);
+            Storage::disk('public')->delete(array_filter([$sizeChartPath, $data['banner_path'] ?? null]));
 
             throw $e;
         }
@@ -77,12 +85,12 @@ class AdminController extends Controller
         return redirect()->route('admin.events.edit', $event)->with('success', 'Event dibuat. Tambahkan kategori dan akun pembayaran.');
     }
 
-    public function updateEvent(StoreEventRequest $request, Event $event)
+    public function updateEvent(StoreEventRequest $request, Event $event, RacePackImageStorage $racePackImages)
     {
         $data = $request->validated();
-        $data['show_racepack_announcement'] ??= $event->show_racepack_announcement && filled($data['racepack_information'] ?? null);
+        $removeImagePaths = $data['remove_racepack_images'] ?? [];
+        unset($data['racepack_images'], $data['remove_racepack_images']);
         $data['description'] = app(EventDescriptionSanitizer::class)->sanitize($data['description'] ?? null);
-        $oldSizeChartPath = $event->size_chart_path;
         $newSizeChartPath = null;
         if ($request->hasFile('banner')) {
             $data['banner_path'] = $request->file('banner')->store('event-banners', 'public');
@@ -95,15 +103,29 @@ class AdminController extends Controller
         }
         unset($data['banner'], $data['size_chart'], $data['remove_size_chart']);
 
+        $newImagePaths = [];
         try {
-            DB::transaction(function () use ($data, $event) {
+            $newImagePaths = $racePackImages->store($request->file('racepack_images', []));
+            [$oldSizeChartPath, $removedImagePaths] = DB::transaction(function () use ($data, $event, $newImagePaths, $removeImagePaths) {
+                $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+                $currentPaths = $event->racepack_image_paths ?? [];
+                $imagePaths = [...array_values(array_diff($currentPaths, $removeImagePaths)), ...$newImagePaths];
+                if ($imagePaths !== $currentPaths) {
+                    $data['racepack_image_paths'] = $imagePaths;
+                }
+                $data['show_racepack_announcement'] ??= $event->show_racepack_announcement
+                    && (filled($data['racepack_information'] ?? null) || $imagePaths !== []);
+
+                $this->validateRacePackAnnouncement($data, $imagePaths);
                 $this->ensureOnlyPublishedEvent($data['status'], $event);
+                $oldSizeChartPath = $event->size_chart_path;
                 $event->update($data);
+
+                return [$oldSizeChartPath, array_diff($currentPaths, $imagePaths)];
             });
         } catch (\Throwable $e) {
-            if ($newSizeChartPath) {
-                Storage::disk('public')->delete($newSizeChartPath);
-            }
+            $racePackImages->delete($newImagePaths);
+            Storage::disk('public')->delete(array_filter([$newSizeChartPath, $data['banner_path'] ?? null]));
 
             throw $e;
         }
@@ -111,18 +133,22 @@ class AdminController extends Controller
         if ($oldSizeChartPath && $oldSizeChartPath !== $event->fresh()->size_chart_path) {
             Storage::disk('public')->delete($oldSizeChartPath);
         }
+        $racePackImages->delete($removedImagePaths);
 
         return back()->with('success', 'Event diperbarui.');
     }
 
-    public function cloneEvent(Event $event)
+    public function cloneEvent(Event $event, RacePackImageStorage $racePackImages)
     {
         $clonedSizeChartPath = $this->copySizeChart($event->size_chart_path);
+        $clonedImagePaths = [];
 
         try {
-            $clone = DB::transaction(function () use ($event, $clonedSizeChartPath) {
+            $clone = DB::transaction(function () use ($event, $clonedSizeChartPath, $racePackImages, &$clonedImagePaths) {
+                $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+                $clonedImagePaths = $racePackImages->copy($event->racepack_image_paths ?? []);
                 $event->load('categories.pricingTiers', 'paymentAccounts');
-                $clone = $event->replicate(['slug', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at', 'size_chart_path', 'show_racepack_announcement', 'racepack_announcement_revision']);
+                $clone = $event->replicate(['slug', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at', 'size_chart_path', 'show_racepack_announcement', 'racepack_announcement_revision', 'racepack_image_paths']);
                 $clone->fill([
                     'name' => $event->name.' (Salinan)',
                     'slug' => $event->slug.'-copy-'.now()->format('His'),
@@ -131,6 +157,7 @@ class AdminController extends Controller
                     'registration_opens_at' => now()->addMonth(),
                     'registration_closes_at' => now()->addMonths(2),
                     'size_chart_path' => $clonedSizeChartPath,
+                    'racepack_image_paths' => $clonedImagePaths ?: null,
                 ])->save();
                 foreach ($event->categories as $category) {
                     $newCategory = $clone->categories()->create($category->only(['name', 'distance_km', 'quota', 'base_price', 'bib_prefix', 'includes_jersey']));
@@ -145,6 +172,7 @@ class AdminController extends Controller
                 return $clone;
             });
         } catch (\Throwable $e) {
+            $racePackImages->delete($clonedImagePaths);
             if ($clonedSizeChartPath) {
                 Storage::disk('public')->delete($clonedSizeChartPath);
             }
@@ -173,14 +201,19 @@ class AdminController extends Controller
         return back()->with('success', 'Kategori diperbarui.');
     }
 
-    public function destroyEvent(Event $event)
+    public function destroyEvent(Event $event, RacePackImageStorage $racePackImages)
     {
-        abort_if($event->categories()->whereHas('registrations')->exists(), 422, 'Event dengan pendaftaran tidak dapat dihapus.');
-        $sizeChartPath = $event->size_chart_path;
-        $event->delete();
+        [$sizeChartPath, $imagePaths] = DB::transaction(function () use ($event) {
+            $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+            abort_if($event->categories()->whereHas('registrations')->exists(), 422, 'Event dengan pendaftaran tidak dapat dihapus.');
+            $event->delete();
+
+            return [$event->size_chart_path, $event->racepack_image_paths ?? []];
+        });
         if ($sizeChartPath) {
             Storage::disk('public')->delete($sizeChartPath);
         }
+        $racePackImages->delete($imagePaths);
 
         return redirect()->route('admin.dashboard')->with('success', 'Event dihapus.');
     }
@@ -438,6 +471,15 @@ class AdminController extends Controller
             ->exists();
         if ($exists) {
             throw ValidationException::withMessages(['status' => 'Tutup event aktif sebelum mempublikasikan event lain.']);
+        }
+    }
+
+    private function validateRacePackAnnouncement(array $data, array $imagePaths): void
+    {
+        if (($data['show_racepack_announcement'] ?? false) && blank($data['racepack_information'] ?? null) && $imagePaths === []) {
+            throw ValidationException::withMessages([
+                'racepack_information' => 'Tambahkan deskripsi atau gambar untuk menampilkan pengumuman race pack.',
+            ]);
         }
     }
 

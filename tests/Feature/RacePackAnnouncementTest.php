@@ -10,9 +10,11 @@ use App\Models\RacePackMailRecipient;
 use App\Models\Registration;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -23,7 +25,7 @@ class RacePackAnnouncementTest extends TestCase
     public function test_admin_controls_the_escaped_announcement_on_both_public_pages(): void
     {
         $event = $this->event();
-        $this->get(route('home'))->assertOk()->assertDontSee('race-pack-announcement');
+        $this->get(route('home'))->assertOk()->assertDontSee('id="race-pack-announcement"', false);
         $edit = route('admin.events.edit', $event);
         $update = route('admin.events.update', $event);
         $eventData = $event->only(['name', 'slug', 'location', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at']);
@@ -52,10 +54,86 @@ class RacePackAnnouncementTest extends TestCase
         $clone = Event::where('status', 'draft')->sole();
         $this->assertFalse($clone->show_racepack_announcement);
         $clone->update(['show_racepack_announcement' => true]);
-        $this->get(route('events.show', $clone))->assertOk()->assertDontSee('race-pack-announcement');
+        $this->get(route('events.show', $clone))->assertOk()->assertDontSee('id="race-pack-announcement"', false);
 
         $event->update(['racepack_information' => 'Minggu']);
         $this->assertNotSame($version, $event->racepack_announcement_revision);
+    }
+
+    public function test_admin_can_append_and_remove_race_pack_images_and_publish_an_image_only_announcement(): void
+    {
+        $disk = Storage::fake('public');
+        $event = $this->event();
+        $edit = route('admin.events.edit', $event);
+        $update = route('admin.events.update', $event);
+        $data = $event->only(['name', 'slug', 'location', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at']) + [
+            'show_racepack_announcement' => '1',
+            'racepack_information' => null,
+        ];
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+
+        $this->from($edit)->put($update, $data + [
+            'racepack_images' => [UploadedFile::fake()->image('jadwal.jpg'), UploadedFile::fake()->image('lokasi.png')],
+        ])->assertSessionHasNoErrors()->assertRedirect($edit);
+        $event->refresh();
+        [$schedule, $location] = $event->racepack_image_paths;
+        $version = $event->racepack_announcement_revision;
+        $disk->assertExists([$schedule, $location]);
+
+        $this->get($edit)->assertOk()->assertSee('name="racepack_images[]"', false)->assertSee($disk->url($schedule));
+        foreach ([route('home'), route('events.show', $event)] as $page) {
+            $this->get($page)->assertOk()->assertSee('detail-modal race-pack-modal')
+                ->assertSeeInOrder([$disk->url($schedule), $disk->url($location)]);
+        }
+
+        $this->from($edit)->put($update, $data + [
+            'racepack_images' => [UploadedFile::fake()->image('persyaratan.png')],
+            'remove_racepack_images' => [$schedule],
+        ])->assertSessionHasNoErrors();
+        $event->refresh();
+        [$retained, $requirements] = $event->racepack_image_paths;
+        $this->assertSame($location, $retained);
+        $this->assertNotSame($version, $event->racepack_announcement_revision);
+        $disk->assertMissing($schedule);
+        $disk->assertExists([$location, $requirements]);
+
+        $this->from($edit)->put($update, $data + [
+            'remove_racepack_images' => [$location, $requirements],
+        ])->assertSessionHasErrors('racepack_information');
+        $disk->assertExists([$location, $requirements]);
+        $this->assertSame([$location, $requirements], $event->fresh()->racepack_image_paths);
+    }
+
+    public function test_event_creation_validates_uploads_and_clones_own_separate_images(): void
+    {
+        $disk = Storage::fake('public');
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $reference = $this->event('reference', 'draft');
+        $data = array_replace(
+            $reference->only(['name', 'slug', 'location', 'status', 'event_date', 'registration_opens_at', 'registration_closes_at']),
+            ['slug' => 'with-images'],
+        );
+
+        $this->from(route('admin.events.create'))->post(route('admin.events.store'), $data + [
+            'racepack_images' => [UploadedFile::fake()->create('poster.pdf', 10, 'application/pdf'), UploadedFile::fake()->image('large.jpg')->size(4097)],
+        ])->assertSessionHasErrors(['racepack_images.0', 'racepack_images.1']);
+        $this->assertSame([], $disk->allFiles());
+
+        $this->post(route('admin.events.store'), $data + [
+            'racepack_images' => [UploadedFile::fake()->image('poster.png')],
+        ])->assertSessionHasNoErrors();
+        $event = Event::where('slug', 'with-images')->sole();
+        [$source] = $event->racepack_image_paths;
+
+        $this->post(route('admin.events.clone', $event))->assertRedirect();
+        $clone = Event::where('slug', 'like', 'with-images-copy-%')->sole();
+        [$copy] = $clone->racepack_image_paths;
+        $this->assertNotSame($source, $copy);
+        $disk->assertExists([$source, $copy]);
+
+        $this->delete(route('admin.events.destroy', $event))->assertRedirect(route('admin.dashboard'));
+        $disk->assertMissing($source);
+        $disk->assertExists($copy);
     }
 
     public function test_only_admins_can_access_mailing_and_manual_ids_must_belong_to_the_event(): void

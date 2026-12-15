@@ -1347,6 +1347,53 @@
             padding: 24px 26px 30px
         }
 
+        .race-pack-modal[open] {
+            display: flex;
+            flex-direction: column;
+            max-height: calc(100dvh - 32px);
+            overflow: hidden
+        }
+
+        .race-pack-modal .detail-modal-head {
+            flex-shrink: 0
+        }
+
+        .race-pack-modal .detail-modal-body {
+            grid-template-columns: minmax(0, 1fr);
+            min-height: 0;
+            overflow-y: auto;
+            overscroll-behavior-y: contain
+        }
+
+        .race-pack-announcement-text {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere
+        }
+
+        .race-pack-announcement-image {
+            display: block
+        }
+
+        .race-pack-announcement-image img {
+            display: block;
+            max-width: 100%;
+            height: auto;
+            margin-inline: auto
+        }
+
+        .race-pack-admin-images {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 14px
+        }
+
+        .race-pack-admin-images img {
+            display: block;
+            width: 100%;
+            height: 110px;
+            object-fit: contain
+        }
+
         .payment-proof-modal {
             width: min(1000px, calc(100% - 32px))
         }
